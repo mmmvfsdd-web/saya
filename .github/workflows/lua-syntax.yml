@@ -1,0 +1,32 @@
+name: Lua syntax
+
+on:
+  push:
+    branches:
+      - modern-telegram-migration
+  pull_request:
+    branches:
+      - modern-telegram-migration
+
+jobs:
+  syntax:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install the legacy Lua runtime
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y lua5.2
+      - name: Check all Lua source files
+        shell: bash
+        run: |
+          mapfile -d '' files < <(find . -type f -name '*.lua' \
+            -not -path './.git/*' -print0)
+          if (( ${#files[@]} == 0 )); then
+            echo "No Lua files found"
+            exit 1
+          fi
+          for file in "${files[@]}"; do
+            echo "Checking $file"
+            luac5.2 -p "$file"
+          done

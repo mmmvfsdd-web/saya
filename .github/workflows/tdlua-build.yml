@@ -1,0 +1,57 @@
+name: TDLua engine build
+
+on:
+  push:
+    branches:
+      - modern-telegram-migration
+  pull_request:
+    branches:
+      - modern-telegram-migration
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-tdlua:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            build-essential cmake git gperf liblua5.2-dev lua5.2 \
+            libssl-dev zlib1g-dev
+
+      - name: Check out pinned TDLua source and TDLib submodule
+        env:
+          TDLUA_COMMIT: 2f0011470268c36c4f7f69fb46a04686a748f90f
+        run: |
+          git clone https://github.com/giuseppeM99/tdlua.git "$RUNNER_TEMP/tdlua"
+          git -C "$RUNNER_TEMP/tdlua" checkout "$TDLUA_COMMIT"
+          git -C "$RUNNER_TEMP/tdlua" submodule update --init --recursive
+
+      - name: Configure TDLua JSON backend for the project's Lua 5.2 runtime
+        run: |
+          cmake -S "$RUNNER_TEMP/tdlua" -B "$RUNNER_TEMP/tdlua-build" \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DTDLUA_BUILD_TESTS=OFF \
+            -DTDLUA_BACKEND=json \
+            -DTDLUA_LUA_VERSION=5.2 \
+            -DLUA_INCLUDE_DIR=/usr/include/lua5.2 \
+            -DLUA_LIBRARY=/usr/lib/x86_64-linux-gnu/liblua5.2.so
+
+      - name: Build TDLua
+        run: cmake --build "$RUNNER_TEMP/tdlua-build" --parallel 2
+
+      - name: Install and verify Lua module loading
+        run: |
+          cmake --install "$RUNNER_TEMP/tdlua-build" --prefix "$RUNNER_TEMP/tdlua-install"
+          MODULE_DIR="$RUNNER_TEMP/tdlua-install/lib/lua/5.2"
+          test -f "$MODULE_DIR/tdlua.so"
+          LUA_CPATH="$MODULE_DIR/?.so;;" lua5.2 -e '
+            local module = require("tdlua")
+            assert(type(module) == "function", "tdlua module did not return its client constructor")
+            print("TDLua module loaded successfully with Lua 5.2")
+          '

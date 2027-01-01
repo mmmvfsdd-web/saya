@@ -17,7 +17,43 @@ JSON   = (loadfile "./libs/json.lua")()
 redis  = (loadfile "./libs/redis.lua")()
 URL    = (loadfile "./libs/url.lua")()
 Er_utf8  , utf8  = pcall(require, "lua-utf8")
-redis = redis.connect('127.0.0.1',6379)
+-- Redis connection: keep localhost as the default, but allow hosted services to
+-- provide REDIS_URL or the individual REDIS_* environment variables.
+local RedisConfig = {
+    host = os.getenv("REDIS_HOST") or "127.0.0.1",
+    port = tonumber(os.getenv("REDIS_PORT")) or 6379
+}
+local RedisPassword = os.getenv("REDIS_PASSWORD")
+local RedisUsername = os.getenv("REDIS_USERNAME")
+local RedisDatabase = tonumber(os.getenv("REDIS_DB"))
+
+local RedisUrl = os.getenv("REDIS_URL")
+if RedisUrl and RedisUrl ~= "" then
+    local UrlParser = require("socket.url")
+    local ParsedRedisUrl = UrlParser.parse(RedisUrl)
+    assert(ParsedRedisUrl and ParsedRedisUrl.host, "Invalid REDIS_URL")
+    assert(not ParsedRedisUrl.scheme or ParsedRedisUrl.scheme == "redis",
+        "REDIS_URL must use redis://; TLS rediss:// is not supported by this legacy LuaSocket client")
+    RedisConfig.host = ParsedRedisUrl.host
+    RedisConfig.port = tonumber(ParsedRedisUrl.port) or 6379
+    RedisUsername = ParsedRedisUrl.user or RedisUsername
+    RedisPassword = ParsedRedisUrl.password or RedisPassword
+    if ParsedRedisUrl.path and ParsedRedisUrl.path ~= "" then
+        RedisDatabase = tonumber(ParsedRedisUrl.path:match("^/(%d+)$")) or RedisDatabase
+    end
+end
+
+redis = redis.connect(RedisConfig)
+if RedisPassword and RedisPassword ~= "" then
+    if RedisUsername and RedisUsername ~= "" then
+        redis:auth(RedisUsername, RedisPassword)
+    else
+        redis:auth(RedisPassword)
+    end
+end
+if RedisDatabase and RedisDatabase > 0 then
+    redis:select(RedisDatabase)
+end
 
 if not Er_ssl then
 print("('\n\27[1;31m- Pkg _ luaSec - ssl  is Not installed.'\n\27[0m- ")

@@ -141,15 +141,8 @@ Cr_file:close()
 print('\27[1;36m- Token.txt is created.\27[m')
 local Text = "- اهلا عزيزي [المطور الاساسي](tg://user?id="..GetUser.information.id..") \n- شكرا لاستخدامك سورس الزعيم \n- أرســل  الان /start\n- لاضهار الاوامر للمطور  المجهزه بالكيبورد\n\n"
 https.request(Api_Token..'/sendMessage?chat_id='..GetUser.information.id..'&text='..URL.escape(Text)..'&parse_mode=Markdown')
-local CmdRun = [[
-rm -f ./README.md
-rm -rf ./.git
-chmod +x ./run
-cp -a ../BOSS ../]]..BOT_User..[[ &&
-rm -fr ~/BOSS
-../]]..BOT_User..[[/run
-]]
-os.execute(CmdRun)
+-- Hosted deployments keep the current process; do not delete repository metadata
+-- or copy/relaunch the source from a user-specific shell directory.
 end
 
 function Start_Bot() 

@@ -82,9 +82,21 @@ zero; TDLib JSON arrays are ordinary one-based Lua arrays after JSON decoding.
 
 TDLua is being evaluated as a Lua binding to modern TDLib, not as a drop-in
 replacement for TDCLI. Its public interface exposes TDLib requests and updates
-through Lua methods/callbacks. The upstream project currently documents a
-bundled TDLib build using CMake and a C++ toolchain. The exact Lua ABI and Linux
-runtime must be pinned together in the hosted build.
+through Lua methods/callbacks. The upstream source was pinned for reproducible
+build evaluation at commit `2f0011470268c36c4f7f69fb46a04686a748f90f`
+(TDLua 0.6.4 source line). The project uses Lua 5.2, so the initial hosted
+build check targets the Lua 5.2 ABI and TDLua's JSON backend. The new
+`.github/workflows/tdlua-build.yml` builds the pinned source with its TDLib
+submodule on Ubuntu 24.04, installs the module in the runner's temporary
+workspace, and verifies `require("tdlua")` succeeds. This workflow is a build
+and module-load check only; it does not connect a bot or prove TDCLI parity.
+
+TDLua's documented API uses TDLib method names and modern update objects. The
+existing SAYA handlers expect legacy suffixed fields (`chat_id_`, `content_`,
+`sender_user_id_`, etc.), tagged `ID` objects, zero-based collections, and
+`tdcli_function` callback semantics. A separate adapter and contract tests are
+still required. Do not switch the production entry point to TDLua until those
+mappings and file/media limitations are tested.
 
 Upstream: https://github.com/giuseppeM99/tdlua
 
